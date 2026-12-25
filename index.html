@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YouTube Playlist Toolkit</title>
+<style>
+:root{--bg:#0b1020;--panel:#131b2e;--panel2:#1a2540;--text:#eef3ff;--muted:#9eacc8;--accent:#ff4057;--line:#2a3858;--green:#43d6a0}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0b1020,#101a30);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:28px 20px 18px;max-width:1180px;margin:auto}h1{margin:0;font-size:clamp(25px,4vw,38px)}header p{color:var(--muted);margin:8px 0 0}
+main{max-width:1180px;margin:auto;padding:0 20px 50px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 18px}
+button,.tab{border:0;border-radius:10px;padding:11px 15px;background:var(--panel2);color:var(--text);cursor:pointer;font-weight:650}
+button.primary{background:var(--accent);color:white}button.secondary{border:1px solid var(--line)}button:disabled{opacity:.5;cursor:not-allowed}
+.tab.active{background:var(--accent)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 10px 35px #0002}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+label{display:block;font-weight:650;margin:12px 0 6px}input,textarea,select{width:100%;background:#0c1426;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:12px;font:inherit}
+textarea{min-height:130px;resize:vertical}.hint,.muted{color:var(--muted);font-size:13px}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:15px}
+.stat{background:#0c1426;border:1px solid var(--line);padding:14px;border-radius:12px}.stat strong{display:block;font-size:22px}.stat span{color:var(--muted);font-size:12px}
+.status{margin-top:12px;padding:11px 13px;border-radius:9px;background:#0c1426;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.status.error{color:#ff9aa7;border:1px solid #713746}.status.ok{color:var(--green);border:1px solid #28634f}
+table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted)}
+.tablewrap{overflow:auto}.hidden{display:none!important}.notice{border-left:3px solid #ffbf5a;padding:10px 13px;background:#241f19;color:#f2d7a7;border-radius:6px;margin-top:12px}
+footer{max-width:1180px;margin:auto;padding:0 20px 35px;color:var(--muted);font-size:12px}
+a{color:#91baff}.pill{display:inline-block;padding:3px 8px;background:#253452;border-radius:99px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>▶ YouTube Playlist Toolkit</h1>
+  <p>Calculate playlist length, extract video details, and send up to 500 videos to your transcript service.</p>
+</header>
+<main>
+  <section class="panel">
+    <h2 style="margin-top:0">Connection settings</h2>
+    <div class="grid">
+      <div><label for="apiKey">YouTube Data API key</label><input id="apiKey" type="password" placeholder="Paste your API key"><p class="hint">Used to read public playlist and video metadata. Restrict the key to your domain in Google Cloud.</p></div>
+      <div><label for="backend">Transcript backend URL</label><input id="backend" type="url" placeholder="https://your-domain.com/api/transcripts"><p class="hint">Your server endpoint for authorized transcript retrieval. See setup notes below.</p></div>
+    </div>
+    <div class="actions"><button class="secondary" id="saveSettings">Save settings in this browser</button><span class="hint">Keys are stored in this browser only. Do not use a privileged server key in public HTML.</span></div>
+  </section>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="duration">Duration calculator</button>
+    <button class="tab" data-tab="extract">Playlist extractor</button>
+    <button class="tab" data-tab="transcripts">Bulk transcripts</button>
+  </nav>
+
+  <section id="duration" class="tabcontent">
+    <div class="panel">
+      <h2>Playlist duration calculator</h2>
+      <label for="durationInput">YouTube playlist URL or playlist ID</label>
+      <input id="durationInput" placeholder="https://www.youtube.com/playlist?list=...">
+      <div class="actions"><button class="primary" id="calculate">Calculate total duration</button></div>
+      <div id="durationStatus" class="status">Enter a playlist and click Calculate.</div>
+      <div id="durationStats" class="statgrid hidden"></div>
+    </div>
+  </section>
+
+  <section id="extract" class="tabcontent hidden">
+    <div class="panel">
+      <h2>Playlist and link extractor</h2>
+      <label for="extractInput">Paste one or more playlist URLs and/or video URLs (one per line)</label>
+      <textarea id="extractInput" placeholder="https://www.youtube.com/playlist?list=...\nhttps://www.youtube.com/watch?v=...\nhttps://youtu.be/..."></textarea>
+      <p class="hint">Playlist pagination is supported. The tool gathers up to 500 videos per run.</p>
+      <div class="actions"><button class="primary" id="extractBtn">Extract video details</button><button class="secondary" id="downloadCsv" disabled>Download CSV</button><button class="secondary" id="downloadJson" disabled>Download JSON</button></div>
+      <div id="extractStatus" class="status">Ready.</div>
+      <div id="extractStats" class="statgrid hidden"></div>
+      <div class="tablewrap" id="extractTable"></div>
+    </div>
+  </section>
+
+  <section id="transcripts" class="tabcontent hidden">
+    <div class="panel">
+      <h2>Bulk transcript extractor</h2>
+      <label for="transcriptInput">Paste video URLs, playlist URLs, or video IDs (one per line)</label>
+      <textarea id="transcriptInput" placeholder="https://www.youtube.com/watch?v=...\nhttps://www.youtube.com/playlist?list=..."></textarea>
+      <div class="grid">
+        <div><label for="maxVideos">Maximum videos per batch</label><select id="maxVideos"><option>50</option><option>100</option><option selected>500</option></select></div>
+        <div><label for="language">Preferred transcript language</label><input id="language" value="en" placeholder="en"></div>
+      </div>
+      <div class="actions"><button class="primary" id="transcriptBtn">Extract transcripts</button><button class="secondary" id="downloadTranscripts" disabled>Download transcripts JSON</button></div>
+      <div id="transcriptStatus" class="status">Transcript extraction needs a configured backend endpoint.</div>
+      <div id="transcriptResults"></div>
+      <div class="notice"><strong>Backend required:</strong> This page does not scrape YouTube captions in the browser. Your backend must obtain transcripts through a permitted, authorized source, enforce rate limits, and return the response format documented below.</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>How to connect the transcript backend</h2>
+    <p>Your backend should accept a POST request to the URL entered above:</p>
+    <pre style="white-space:pre-wrap;color:#c9d8f5;background:#0c1426;padding:13px;border-radius:9px">POST /api/transcripts
+Content-Type: application/json
+
+{
+  "videoIds": ["VIDEO_ID_1", "VIDEO_ID_2"],
+  "language": "en"
+}</pre>
+    <p>Expected JSON response:</p>
+    <pre style="white-space:pre-wrap;color:#c9d8f5;background:#0c1426;padding:13px;border-radius:9px">{
+  "results": [
+    {
+      "videoId": "VIDEO_ID_1",
+      "title": "Video title",
+      "language": "en",
+      "transcript": "Transcript text...",
+      "status": "ok"
+    }
+  ]
+}</pre>
+    <p class="hint">The backend should support CORS for your website, process batches safely, return per-video errors, and only retrieve content you are authorized to access. YouTube's captions API does not provide unrestricted downloads of captions for arbitrary public videos.</p>
+  </section>
+</main>
+<footer>Use responsibly and comply with YouTube's terms, API policies, copyright rules, and applicable privacy laws.</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+let extracted = [];
+let transcriptResults = [];
+const YT = 'https://www.googleapis.com/youtube/v3';
+
+function getKey(){return $('apiKey').value.trim() || localStorage.getItem('ytToolkitApiKey') || ''}
+function getBackend(){return $('backend').value.trim() || localStorage.getItem('ytToolkitBackend') || ''}
+function setStatus(id,msg,type=''){const el=$(id);el.textContent=msg;el.className='status '+type}
+function parsePlaylistId(s){
+  try{const u=new URL(s);return u.searchParams.get('list')}catch{return /^[A-Za-z0-9_-]{10,}$/.test(s)?s:null}
+}
+function parseVideoId(s){
+  try{
+    const u=new URL(s);
+    if(u.hostname==='youtu.be') return u.pathname.split('/').filter(Boolean)[0]||null;
+    if(u.searchParams.get('v')) return u.searchParams.get('v');
+    const parts=u.pathname.split('/').filter(Boolean);
+    const i=parts.findIndex(x=>['shorts','embed','live'].includes(x));
+    return i>=0?parts[i+1]||null:null;
+  }catch{return /^[A-Za-z0-9_-]{11}$/.test(s)?s:null}
+}
+function fmtDuration(sec){
+  sec=Math.max(0,Math.floor(sec));
+  const d=Math.floor(sec/86400),h=Math.floor(sec%86400/3600),m=Math.floor(sec%3600/60),s=sec%60;
+  return (d?d+'d ':'')+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+}
+function isoSeconds(iso){
+  const m=iso.match(/P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?/);
+  return m?(+m[1]||0)*86400+(+m[2]||0)*3600+(+m[3]||0)*60+(+m[4]||0):0;
+}
+async function yt(path,params={}){
+  const key=getKey(); if(!key) throw Error('Add your YouTube Data API key in Connection settings.');
+  const u=new URL(YT+'/'+path); Object.entries({...params,key}).forEach(([k,v])=>u.searchParams.set(k,v));
+  const r=await fetch(u); const data=await r.json();
+  if(!r.ok) throw Error(data.error?.message||'YouTube API request failed.');
+  return data;
+}
+async function getPlaylistItems(pid,limit=500){
+  let items=[],token='';
+  while(items.length<limit){
+    const data=await yt('playlistItems',{part:'snippet,contentDetails',playlistId:pid,maxResults:Math.min(50,limit-items.length),pageToken:token});
+    items.push(...(data.items||[]));
+    token=data.nextPageToken||''; if(!token) break;
+  }
+  return items.slice(0,limit);
+}
+async function getVideoDetails(ids){
+  let all=[];
+  for(let i=0;i<ids.length;i+=50){
+    const data=await yt('videos',{part:'snippet,contentDetails',id:ids.slice(i,i+50).join(',')});
+    all.push(...(data.items||[]));
+  }
+  return all;
+}
+async function resolveInputs(text,limit=500){
+  const lines=text.split(/\n/).map(x=>x.trim()).filter(Boolean), ids=[];
+  for(const line of lines){
+    const pid=parsePlaylistId(line);
+    if(pid){
+      const items=await getPlaylistItems(pid,limit-ids.length);
+      ids.push(...items.map(x=>x.contentDetails?.videoId||x.snippet?.resourceId?.videoId).filter(Boolean));
+    }else{
+      const vid=parseVideoId(line); if(vid) ids.push(vid);
+      else throw Error('Could not recognize this URL or ID: '+line);
+    }
+    if(ids.length>=limit) break;
+  }
+  return [...new Set(ids)].slice(0,limit);
+}
+function showStats(target,items,total){
+  $(target).classList.remove('hidden');
+  $(target).innerHTML=`<div class="stat"><strong>${items}</strong><span>Videos found</span></div><div class="stat"><strong>${fmtDuration(total)}</strong><span>Total duration</span></div><div class="stat"><strong>${(total/3600).toFixed(2)} h</strong><span>Hours</span></div>`;
+}
+function renderRows(){
+  $('extractTable').innerHTML='<table><thead><tr><th>#</th><th>Title</th><th>Duration</th><th>Video</th></tr></thead><tbody>'+
+  extracted.map((v,i)=>`<tr><td>${i+1}</td><td>${escapeHtml(v.title)}</td><td>${fmtDuration(v.seconds)}</td><td><a href="https://www.youtube.com/watch?v=${encodeURIComponent(v.videoId)}" target="_blank" rel="noopener">Open video</a></td></tr>`).join('')+'</tbody></table>';
+}
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function download(name,content,type){
+  const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
+}
+function csv(rows){
+ const cols=['videoId','title','seconds','duration','url'];
+ return [cols.join(','),...rows.map(x=>cols.map(k=>'"'+String(k==='duration'?fmtDuration(x.seconds):k==='url'?'https://www.youtube.com/watch?v='+x.videoId:x[k]??'').replace(/"/g,'""')+'"').join(','))].join('\n');
+}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
+ document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));
+ document.querySelectorAll('.tabcontent').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));
+}));
+$('saveSettings').onclick=()=>{
+ localStorage.setItem('ytToolkitApiKey',$('apiKey').value.trim());
+ localStorage.setItem('ytToolkitBackend',$('backend').value.trim());
+ alert('Settings saved in this browser.');
+};
+$('apiKey').value=localStorage.getItem('ytToolkitApiKey')||'';
+$('backend').value=localStorage.getItem('ytToolkitBackend')||'';
+
+$('calculate').onclick=async()=>{
+ try{
+  setStatus('durationStatus','Loading playlist…');
+  const pid=parsePlaylistId($('durationInput').value.trim());
+  if(!pid) throw Error('Enter a valid YouTube playlist URL or playlist ID.');
+  const items=await getPlaylistItems(pid,500);
+  const ids=items.map(x=>x.contentDetails?.videoId||x.snippet?.resourceId?.videoId).filter(Boolean);
+  const videos=await getVideoDetails(ids);
+  const total=videos.reduce((n,v)=>n+isoSeconds(v.contentDetails?.duration||'PT0S'),0);
+  showStats('durationStats',videos.length,total);
+  setStatus('durationStatus',`Done. Calculated ${videos.length} available videos.`, 'ok');
+ }catch(e){setStatus('durationStatus',e.message,'error')}
+};
+$('extractBtn').onclick=async()=>{
+ try{
+  setStatus('extractStatus','Extracting playlist and video details…');
+  const ids=await resolveInputs($('extractInput').value,500);
+  if(!ids.length) throw Error('No video IDs found.');
+  const videos=await getVideoDetails(ids);
+  extracted=videos.map(v=>({videoId:v.id,title:v.snippet?.title||'Untitled',seconds:isoSeconds(v.contentDetails?.duration||'PT0S')}));
+  const total=extracted.reduce((n,v)=>n+v.seconds,0);
+  showStats('extractStats',extracted.length,total);renderRows();
+  $('downloadCsv').disabled=$('downloadJson').disabled=!extracted.length;
+  setStatus('extractStatus',`Done. Extracted ${extracted.length} videos.`, 'ok');
+ }catch(e){setStatus('extractStatus',e.message,'error')}
+};
+$('downloadCsv').onclick=()=>download('youtube-playlist-videos.csv',csv(extracted),'text/csv');
+$('downloadJson').onclick=()=>download('youtube-playlist-videos.json',JSON.stringify(extracted,null,2),'application/json');
+
+$('transcriptBtn').onclick=async()=>{
+ try{
+  const endpoint=getBackend();if(!endpoint)throw Error('Enter your transcript backend URL in Connection settings.');
+  setStatus('transcriptStatus','Resolving video links and playlists…');
+  const limit=Number($('maxVideos').value);
+  const ids=await resolveInputs($('transcriptInput').value,limit);
+  if(!ids.length)throw Error('No video IDs found.');
+  transcriptResults=[];
+  const batches=[];for(let i=0;i<ids.length;i+=25)batches.push(ids.slice(i,i+25));
+  for(let i=0;i<batches.length;i++){
+    setStatus('transcriptStatus',`Requesting batch ${i+1} of ${batches.length} (${ids.length} videos maximum)…`);
+    const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({videoIds:batches[i],language:$('language').value.trim()||'en'})});
+    if(!response.ok)throw Error(`Transcript backend returned HTTP ${response.status}.`);
+    const data=await response.json();
+    if(!Array.isArray(data.results))throw Error('Backend response must contain a results array.');
+    transcriptResults.push(...data.results);
+  }
+  $('downloadTranscripts').disabled=!transcriptResults.length;
+  const ok=transcriptResults.filter(x=>x.status==='ok'||x.transcript).length;
+  $('transcriptResults').innerHTML=`<p><strong>${ok}</strong> transcripts returned from ${ids.length} requested videos.</p>`+
+   '<div class="tablewrap"><table><thead><tr><th>Video ID</th><th>Title</th><th>Status</th></tr></thead><tbody>'+
+   transcriptResults.map(x=>`<tr><td>${escapeHtml(x.videoId)}</td><td>${escapeHtml(x.title||'')}</td><td>${escapeHtml(x.status|| (x.transcript?'ok':'unknown'))}</td></tr>`).join('')+'</tbody></table></div>';
+  setStatus('transcriptStatus','Transcript batch completed. Review per-video statuses below.','ok');
+ }catch(e){setStatus('transcriptStatus',e.message,'error')}
+};
+$('downloadTranscripts').onclick=()=>download('youtube-transcripts.json',JSON.stringify(transcriptResults,null,2),'application/json');
+</script>
+</body>
+</html>
